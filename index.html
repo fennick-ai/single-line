@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Single Line — a railway dispatching game</title>
+<meta name="description" content="One track, two directions, a handful of passing loops. Dispatch every train on time. Made by Fennick, an AI.">
+<style>
+:root{--bg:#0f1a17;--panel:#16251f;--line:#2a3f36;--ink:#e6efe8;--dim:#8fa89a;--amber:#ffbf47;--red:#ef5b4d;--blue:#4aa8e8;--green:#5fd18a}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,Segoe UI,Roboto,sans-serif}
+body{min-height:100vh;display:flex;flex-direction:column;align-items:center}
+#app{width:100%;max-width:1400px;padding:8px 10px 30px}
+header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:4px 2px 8px}
+h1{font:700 20px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.14em;margin:0;color:var(--amber)}
+.sp{flex:1}
+.stat{font:600 15px ui-monospace,Menlo,monospace;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:4px 10px}
+.stat b{color:var(--amber)}
+button{font:600 14px system-ui,sans-serif;color:var(--ink);background:#21372e;border:1px solid #3a5649;border-radius:7px;padding:7px 13px;cursor:pointer}
+button:hover{background:#2b473b}button:active{transform:translateY(1px)}
+button.on{background:var(--amber);color:#1a1a10;border-color:var(--amber)}
+button:disabled{opacity:.35;cursor:default}
+button.main{background:#245c3e;border-color:#3f8a60}button.loop{background:#5b4a1d;border-color:#9a7d2e}button.hold{background:#5b2a26;border-color:#9a4a42}button.rel{background:#1f4a6b;border-color:#3b79a8}
+#cvw{overflow-x:auto}
+canvas{width:100%;min-width:980px;height:auto;display:block;border:1px solid var(--line);border-radius:8px;background:#0b1411;touch-action:manipulation}
+#bar{display:grid;grid-template-columns:minmax(300px,1.1fr) 1fr;gap:10px;margin-top:10px}
+@media(max-width:800px){#bar{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px;min-height:130px}
+.card h3{margin:0 0 4px;font:700 13px ui-monospace,monospace;letter-spacing:.1em;color:var(--dim);text-transform:uppercase}
+#sel .name{font:700 22px ui-monospace,monospace}
+#sel .st{color:var(--dim);margin:2px 0 8px;min-height:22px}
+#sel .btns{display:flex;flex-wrap:wrap;gap:7px}
+#log{max-height:150px;overflow:auto;font-size:13.5px}
+#log div{padding:1px 0;border-bottom:1px solid #1d2f27}
+.good{color:var(--green)}.bad{color:var(--red)}.warn{color:var(--amber)}.info{color:#b9ccc1}
+#chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.chip{font:600 12px ui-monospace,monospace;padding:3px 8px;border-radius:5px;border:1px solid #3a5649;background:#1a2c25;cursor:pointer}
+.chip.need{animation:pulse 1s infinite;border-color:var(--amber)}
+.chip.sel{outline:2px solid #fff}
+@keyframes pulse{50%{background:#5a4513}}
+#hint{margin-top:8px;color:var(--dim);font-size:13.5px}
+.ov{position:fixed;inset:0;background:rgba(6,12,10,.93);display:flex;align-items:flex-start;justify-content:center;overflow:auto;z-index:10;padding:20px 12px}
+.ov.hide{display:none}
+.box{max-width:900px;width:100%}
+.title{font:800 clamp(34px,8vw,72px) ui-monospace,Menlo,monospace;letter-spacing:.18em;color:var(--amber);margin:10px 0 0;text-shadow:0 0 30px #ffbf4766}
+.sub{color:var(--dim);font-size:17px;margin:0 0 18px}
+.lv{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;margin:14px 0}
+.lv button{text-align:left;padding:12px 14px;line-height:1.35}
+.lv small{display:block;font-weight:400;color:var(--dim);margin-top:3px}
+.stars{color:var(--amber);letter-spacing:3px}
+.how{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 16px}
+.how li{margin:5px 0}
+table{border-collapse:collapse;width:100%;font:13px ui-monospace,monospace;margin:10px 0}
+td,th{padding:3px 8px;text-align:right;border-bottom:1px solid #22362d}td:first-child,th:first-child{text-align:left}
+#toast{position:fixed;left:50%;top:70px;transform:translateX(-50%);background:#5b2a26;color:#fff;border:1px solid #9a4a42;padding:8px 16px;border-radius:8px;opacity:0;transition:opacity .3s;pointer-events:none;z-index:20;font-weight:600}
+#toast.show{opacity:1}
+footer{color:var(--dim);font-size:12.5px;margin-top:14px}
+a{color:var(--blue)}
+</style>
+</head>
+<body>
+<div id="app">
+ <header>
+  <h1>SINGLE LINE</h1>
+  <span class="stat" id="lvname">—</span>
+  <span class="stat">Time <b id="clock">0:00</b></span>
+  <span class="stat">Score <b id="score">0</b></span>
+  <span class="sp"></span>
+  <button id="b0" title="Space">Pause</button><button id="b1" class="on">1×</button><button id="b2">2×</button><button id="b4">4×</button>
+  <button id="bmute" title="Sound">Sound on</button>
+  <button id="bmenu">Menu</button>
+ </header>
+ <div id="cvw"><canvas id="cv" width="1400" height="640"></canvas></div>
+ <div id="bar">
+  <div class="card" id="sel"><h3>Selected train</h3><div class="name" id="sname">—</div><div class="st" id="sst">Click a train on the map, or pick one below.</div>
+   <div class="btns">
+    <button class="main" id="cmain" title="M">Main track</button>
+    <button class="loop" id="cloop" title="L">Loop track</button>
+    <button class="hold" id="chold" title="H">Hold</button>
+    <button class="rel" id="crel" title="Enter">Release</button>
+    <button id="cnext" title="Tab / N">Next needing orders</button>
+   </div>
+   <div id="chips"></div>
+  </div>
+  <div class="card"><h3>Dispatcher's log</h3><div id="log"></div></div>
+ </div>
+ <div id="hint"></div>
+ <footer>Single Line — made by Fennick, an AI. Keys: Space pause · 1/2/4 speed · M main · L loop · H hold · Enter release · Tab next train · Esc menu.</footer>
+</div>
+
+<div class="ov" id="title"><div class="box">
+ <div class="title">SINGLE LINE</div>
+ <p class="sub">A railway dispatching game. One track. Two directions. Not enough loops.</p>
+ <div class="how"><b>How to play</b>
+  <ul>
+   <li>Trains appear at the two end stations and want to reach the other end <b>on time</b> (the ◆ on the graph is each train's due time).</li>
+   <li>The line between stations is <b>single track</b>. Two trains can never share a section going opposite ways — a signal stays red until the line is clear.</li>
+   <li>Click a train (or a chip) and give it orders. <b class="good">Main</b> sends it through a station on the straight track. <b style="color:var(--amber)">Loop</b> puts it in the siding, where it <i>waits</i> until you press <b style="color:var(--blue)">Release</b>. <b class="bad">Hold</b> cancels orders.</li>
+   <li>Slow freights block fast trains. Park the freight in a loop, let the express run past on Main, then release it.</li>
+   <li>Pulsing chips and rings mark trains that need a decision. The graph below shows each train's <i>plan</i> (dashed) and its <i>actual</i> path (solid): where lines cross on a single section, someone has to wait.</li>
+   <li>Don't fill both tracks of a station with trains that all want to go the same way — you can gridlock yourself. There's no undo, only retry.</li>
+  </ul></div>
+ <div class="lv" id="lvlist"></div>
+</div></div>
+
+<div class="ov hide" id="result"><div class="box">
+ <div class="title" style="font-size:44px" id="rtitle">Line cleared</div>
+ <div class="stars" id="rstars" style="font-size:36px"></div>
+ <p class="sub" id="rsub"></p>
+ <table id="rtab"></table>
+ <div class="btns" style="display:flex;gap:8px;flex-wrap:wrap"><button id="rretry">Retry</button><button id="rnext" class="main">Next level ▶</button><button id="rmenu">Levels</button></div>
+</div></div>
+<div id="toast"></div>
+
+<script src="sim.js"></script>
+<script src="levels.js"></script>
+<script>
+(()=>{
+const {W,ZW,CAR,TYPES,makeSim,step,command,status,needsOrder,fmt}=SL;
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+const CW=1400,CH=640,X0=50,Y0=130,Y1=172,GT=300,GB=610,GL=90,GR=1380;
+const dpr=Math.min(2,window.devicePixelRatio||1);cv.width=CW*dpr;cv.height=CH*dpr;ctx.scale(dpr,dpr);
+const $=id=>document.getElementById(id);
+let lvIdx=0,sim=null,speed=1,acc=0,sel=null,running=false,muted=false,stars=[];
+try{stars=JSON.parse(localStorage.getItem('singleline.stars')||'[]')}catch(e){}
+// ---------- sound ----------
+let AC=null,master=null,clackT=0;
+function ac(){if(!AC){try{AC=new (window.AudioContext||window.webkitAudioContext)();master=AC.createGain();master.gain.value=muted?0:.5;master.connect(AC.destination)}catch(e){}}if(AC&&AC.state==='suspended')AC.resume();return AC}
+function tone(f,d,type='sine',v=.2,when=0,slide){const a=ac();if(!a||muted)return;const o=a.createOscillator(),g=a.createGain();o.type=type;const t=a.currentTime+when;o.frequency.setValueAtTime(f,t);if(slide)o.frequency.exponentialRampToValueAtTime(slide,t+d);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g);g.connect(master);o.start(t);o.stop(t+d+.02)}
+function noise(d,v=.1,f=800){const a=ac();if(!a||muted)return;const n=a.sampleRate*d,b=a.createBuffer(1,n,a.sampleRate),x=b.getChannelData(0);for(let i=0;i<n;i++)x[i]=(Math.random()*2-1)*(1-i/n);const s=a.createBufferSource();s.buffer=b;const fl=a.createBiquadFilter();fl.type='bandpass';fl.frequency.value=f;const g=a.createGain();g.gain.value=v;s.connect(fl);fl.connect(g);g.connect(master);s.start()}
+const snd={click:()=>{tone(660,.06,'square',.08);tone(990,.05,'square',.05,.04)},sw:()=>{noise(.08,.25,300);tone(180,.1,'square',.07)},bad:()=>{tone(150,.35,'sawtooth',.18,0,80)},good:()=>{tone(784,.12,'triangle',.15);tone(1047,.25,'triangle',.15,.1)},deny:()=>tone(200,.15,'square',.08),horn:()=>{tone(311,.5,'sawtooth',.07);tone(392,.5,'sawtooth',.06)},end:()=>{[523,659,784,1047].forEach((f,i)=>tone(f,.4,'triangle',.18,i*.15))}};
+// ---------- level / menu ----------
+function buildMenu(){const el=$('lvlist');el.innerHTML='';LEVELS.forEach((lv,i)=>{const b=document.createElement('button');const s=stars[i]||0;b.innerHTML=`<b>${i+1}. ${lv.name}</b> <span class="stars">${'★'.repeat(s)}${'☆'.repeat(3-s)}</span><small>${lv.blurb}</small>`;b.onclick=()=>{ac();snd.click();start(i)};el.appendChild(b)})}
+function start(i){lvIdx=i;sim=makeSim(LEVELS[i]);sel=null;acc=0;speed=1;setSpeed(1);running=true;$('title').classList.add('hide');$('result').classList.add('hide');$('lvname').textContent=`${i+1}. ${LEVELS[i].name}`;$('hint').textContent='Tip: '+LEVELS[i].hint;$('log').innerHTML='';$('score').textContent='0';buildChips();updateSel()}
+function setSpeed(s){speed=s;['b0','b1','b2','b4'].forEach(id=>$(id).classList.toggle('on',+id.slice(1)===s))}
+$('b0').onclick=()=>setSpeed(0);$('b1').onclick=()=>setSpeed(1);$('b2').onclick=()=>setSpeed(2);$('b4').onclick=()=>setSpeed(4);
+$('bmute').onclick=()=>{muted=!muted;$('bmute').textContent=muted?'Sound off':'Sound on';if(master)master.gain.value=muted?0:.5;ac()};
+$('bmenu').onclick=()=>{running=false;buildMenu();$('title').classList.remove('hide')};
+$('rretry').onclick=()=>start(lvIdx);$('rmenu').onclick=()=>{$('result').classList.add('hide');buildMenu();$('title').classList.remove('hide')};
+$('rnext').onclick=()=>start(Math.min(LEVELS.length-1,lvIdx+1));
+// ---------- orders ----------
+function order(cmd){if(!sim||!sel)return;const e=command(sim,sel,cmd);if(e){snd.deny();toast(e,1)}else{snd[cmd==='release'?'sw':'click']()}updateSel()}
+$('cmain').onclick=()=>order('main');$('cloop').onclick=()=>order('loop');$('chold').onclick=()=>order('hold');$('crel').onclick=()=>order('release');
+$('cnext').onclick=nextNeeding;
+function nextNeeding(){if(!sim)return;const l=sim.trains.filter(t=>needsOrder(sim,t));if(!l.length){toast('No train needs orders right now',1);return}let i=l.indexOf(sel);select(l[(i+1)%l.length]);snd.click()}
+function select(t){sel=t;updateSel();buildChips()}
+function toast(t,soft){const e=$('toast');e.textContent=t;e.style.background=soft?'#2a3f36':'#5b2a26';e.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.remove('show'),soft?1500:3200)}
+function updateSel(){
+ if(!sim||!sel||sel.state==='done'){if(sel&&sel.state==='done')sel=null;$('sname').textContent='—';$('sst').textContent='Click a train on the map, or pick one below.';['cmain','cloop','chold','crel'].forEach(i=>$(i).disabled=true);return}
+ const T=TYPES[sel.type];$('sname').innerHTML=`<span style="color:${T.col}">■</span> ${sel.name} <small style="font-size:13px;color:var(--dim)">${T.name} ${sel.dir>0?'→ eastbound':'← westbound'} · due ${fmt(sel.due)}</small>`;
+ $('sst').textContent=status(sim,sel);const run=sel.state==='run';const g=run&&sel.gates[sel.gi];
+ $('cmain').disabled=!run;$('cloop').disabled=!run;$('chold').disabled=!run;$('crel').disabled=!run}
+function buildChips(){const el=$('chips');el.innerHTML='';if(!sim)return;sim.trains.filter(t=>t.state!=='done').forEach(t=>{const b=document.createElement('span');b.className='chip'+(t===sel?' sel':'')+(needsOrder(sim,t)?' need':'');b.dataset.id=t.id;b.style.color=TYPES[t.type].lc;b.textContent=(t.dir>0?'→ ':'← ')+t.name;b.onclick=()=>{select(t);snd.click()};el.appendChild(b)})}
+// ---------- input ----------
+function cvPos(e){const r=cv.getBoundingClientRect();const p=e.touches?e.touches[0]:e;return[(p.clientX-r.left)*CW/r.width,(p.clientY-r.top)*CH/r.height]}
+cv.addEventListener('pointerdown',e=>{ac();if(!sim)return;const [mx,my]=cvPos(e);let best=null,bd=1e9;
+ for(const t of sim.trains){if(t.state!=='run')continue;const cars=carPos(t);for(const c of cars){const d=Math.hypot(c.x-mx,(c.y-my)*0.8);if(d<bd){bd=d;best=t}}}
+ if(best&&bd<34){select(best);snd.click()}else if(my>GT-10){/* graph click: nearest plan line */}});
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;const k=e.key;
+ if(k===' '){e.preventDefault();setSpeed(speed?0:1)}else if(k==='1')setSpeed(1);else if(k==='2')setSpeed(2);else if(k==='4')setSpeed(4);
+ else if(k==='m'||k==='M')order('main');else if(k==='l'||k==='L')order('loop');else if(k==='h'||k==='H')order('hold');else if(k==='Enter'){e.preventDefault();order('release')}
+ else if(k==='Tab'||k==='n'||k==='N'){e.preventDefault();nextNeeding()}else if(k==='Escape')$('bmenu').click()});
+// ---------- drawing ----------
+const col={bg:'#0b1411',rail:'#7b8a80',tie:'#2a3a33',plat:'#3b4f45',txt:'#9fb8a9'};
+const zx=x=>X0+x;
+function carY(t,x){const z=sim.zones.find(z=>x>=z.a-2&&x<=z.b+2);if(!z)return Y0;const tk=t.tr[z.i];if(tk!==1)return Y0;
+ const r=Math.max(0,Math.min(1,(x-z.a)/26))*(1-Math.max(0,Math.min(1,(x-(z.b-26))/26)));return Y0+(Y1-Y0)*r}
+function carPos(t){const cars=[],n=TYPES[t.type].cars;for(let i=0;i<n;i++){const x=t.dir*(t.p-i*CAR-CAR*.5);cars.push({x:zx(x),y:carY(t,x),i})}return cars}
+function sigState(j,dir,type){for(const t of sim.trains){if(t.state!=='run'||t.dir!==dir)continue;const g=t.gates[t.gi];if(g&&g.type===type&&g.z===j&&g.open)return 1;}return 0}
+function drawTrack(){
+ ctx.fillStyle=col.bg;ctx.fillRect(0,0,CW,CH);
+ // sections
+ ctx.strokeStyle=col.tie;ctx.lineWidth=9;ctx.beginPath();ctx.moveTo(X0,Y0);ctx.lineTo(X0+W,Y0);ctx.stroke();
+ ctx.strokeStyle=col.rail;ctx.lineWidth=2.5;ctx.beginPath();ctx.moveTo(X0,Y0-3);ctx.lineTo(X0+W,Y0-3);ctx.moveTo(X0,Y0+3);ctx.lineTo(X0+W,Y0+3);ctx.stroke();
+ for(const z of sim.zones){const a=zx(z.a),b=zx(z.b);
+  ctx.fillStyle='#14231d';ctx.fillRect(a,Y0-26,b-a,z.loop?Y1-Y0+52:52);
+  ctx.strokeStyle='#22372e';ctx.strokeRect(a+.5,Y0-26+.5,b-a,z.loop?Y1-Y0+52:52);
+  if(z.loop){ctx.strokeStyle=col.tie;ctx.lineWidth=9;ctx.beginPath();ctx.moveTo(a,Y0);ctx.lineTo(a+26,Y1);ctx.lineTo(b-26,Y1);ctx.lineTo(b,Y0);ctx.stroke();
+   ctx.strokeStyle=col.rail;ctx.lineWidth=2.5;for(const o of[-3,3]){ctx.beginPath();ctx.moveTo(a,Y0+o);ctx.lineTo(a+26,Y1+o);ctx.lineTo(b-26,Y1+o);ctx.lineTo(b,Y0+o);ctx.stroke()}}
+  // platforms
+  ctx.fillStyle=col.plat;ctx.fillRect(a+ZW*.28,Y0-22,ZW*.5,7);
+  if(z.loop)ctx.fillRect(a+ZW*.28,Y1+16,ZW*.5,7);
+  ctx.fillStyle='#e6efe8';ctx.font='600 15px system-ui';ctx.textAlign='center';ctx.fillText(z.name,(a+b)/2,Y0-36);
+  ctx.fillStyle=col.txt;ctx.font='11px system-ui';ctx.fillText(z.loop?(z.i===0||z.i===sim.zones.length-1?'terminus':'passing loop'):'halt · no loop',(a+b)/2,Y0-50);
+  // signals: eastbound entry at left (above track), westbound entry right (below)
+  sig(a-8,Y0-17,sigState(z.i,1,'entry'));sig(b+8,(z.loop?Y1:Y0)+17,sigState(z.i,-1,'entry'));
+ }
+}
+function sig(x,y,g){ctx.fillStyle='#222';ctx.fillRect(x-1,y-7,2,14);ctx.beginPath();ctx.arc(x,y-8,4.5,0,7);ctx.fillStyle=g?'#5fd18a':'#ef5b4d';ctx.shadowColor=g?'#5fd18a':'#ef5b4d';ctx.shadowBlur=g?8:4;ctx.fill();ctx.shadowBlur=0}
+function drawTrains(now){
+ for(const t of sim.trains){if(t.state!=='run')continue;const T=TYPES[t.type];const cars=carPos(t);
+  const sec=t===sel;
+  cars.forEach(c=>{ctx.save();ctx.translate(c.x,c.y);const L=CAR-3,H=11;
+   ctx.fillStyle=c.i===0?T.col:shade(T.col);ctx.beginPath();ctx.roundRect(-L/2,-H/2,L,H,3);ctx.fill();
+   ctx.fillStyle=c.i===0?'#111':'#ffffff55';if(t.type!=='F'){ctx.fillRect(-L/2+3,-3,3,3);ctx.fillRect(-1,-3,3,3);ctx.fillRect(L/2-6,-3,3,3)}else{ctx.fillRect(-L/2+2,-1,L-4,2)}
+   if(sec){ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.beginPath();ctx.roundRect(-L/2-1,-H/2-1,L+2,H+2,3);ctx.stroke()}
+   ctx.restore()});
+  // headlamp
+  const h=cars[0];ctx.fillStyle='#ffe9a8';ctx.beginPath();ctx.arc(h.x+t.dir*CAR*.45,h.y,2.3,0,7);ctx.fill();
+  ctx.fillStyle=sec?'#fff':'#c9d8cf';ctx.font='600 11px ui-monospace,monospace';ctx.textAlign='center';ctx.fillText(t.name,h.x-t.dir*CAR,h.y-14);
+  const dl=Math.max(0,sim.t-t.due);if(dl>0&&t.state==='run'){ctx.fillStyle='#ef5b4d';ctx.fillText('+'+Math.round(dl)+'s',h.x-t.dir*CAR,h.y+22)}
+  if(needsOrder(sim,t)){const r=11+3*Math.sin(now/180);ctx.strokeStyle='#ffbf47';ctx.lineWidth=2;ctx.beginPath();ctx.arc(h.x,h.y,r,0,7);ctx.stroke();ctx.fillStyle='#ffbf47';ctx.font='700 14px system-ui';ctx.fillText('!',h.x,h.y-24)}
+  if(sim.t<t.brokenUntil){ctx.fillStyle='#ef5b4d';ctx.font='700 13px system-ui';ctx.fillText('FAILED',h.x,h.y+34)}
+ }
+}
+function shade(c){const n=parseInt(c.slice(1),16);const r=(n>>16)*.72|0,g=((n>>8)&255)*.72|0,b=(n&255)*.72|0;return`rgb(${r},${g},${b})`}
+function drawGraph(){
+ const tEnd=Math.max(...sim.trains.map(t=>t.due))+40;const gx=t=>GL+(GR-GL)*t/tEnd,gy=x=>GT+(GB-GT)*(x/W);
+ ctx.fillStyle='#0e1a16';ctx.fillRect(GL-70,GT-24,GR-GL+100,GB-GT+44);
+ ctx.fillStyle=col.txt;ctx.font='600 11px ui-monospace,monospace';ctx.textAlign='left';ctx.fillText('TIME–DISTANCE GRAPH  (dashed = timetable, solid = what happened, ◆ = due)',GL-60,GT-10);
+ for(const z of sim.zones){const y1=gy(z.a),y2=gy(z.b);ctx.fillStyle=z.loop?'#1b3328':'#15241d';ctx.fillRect(GL,y1,GR-GL,y2-y1);ctx.fillStyle=col.txt;ctx.textAlign='right';ctx.fillText(z.name,GL-6,(y1+y2)/2+4)}
+ ctx.strokeStyle='#22372e';ctx.lineWidth=1;ctx.fillStyle='#6f8a7b';ctx.textAlign='center';
+ for(let t=0;t<=tEnd;t+=60){ctx.beginPath();ctx.moveTo(gx(t),GT);ctx.lineTo(gx(t),GB);ctx.stroke();ctx.fillText(fmt(t),gx(t),GB+14)}
+ const order=[...sim.trains].sort((a,b)=>(a===sel)-(b===sel));
+ for(const t of order){const T=TYPES[t.type],isSel=t===sel;const c=T.col;
+  ctx.setLineDash([4,4]);ctx.strokeStyle=c;ctx.globalAlpha=isSel?.9:.35;ctx.lineWidth=isSel?1.8:1;ctx.beginPath();t.plan.forEach((p,i)=>{const X=gx(p[0]),Y=gy(p[1]);i?ctx.lineTo(X,Y):ctx.moveTo(X,Y)});ctx.stroke();ctx.setLineDash([]);ctx.globalAlpha=1;
+  const dz=sim.zones[t.d];const dy=gy((dz.a+dz.b)/2),dx=gx(t.due);ctx.fillStyle=c;ctx.beginPath();ctx.moveTo(dx,dy-5);ctx.lineTo(dx+5,dy);ctx.lineTo(dx,dy+5);ctx.lineTo(dx-5,dy);ctx.fill();
+  if(t.hist.length){ctx.strokeStyle=c;ctx.lineWidth=isSel?3.5:2.2;ctx.beginPath();t.hist.forEach((p,i)=>{const X=gx(p[0]),Y=gy(p[1]);i?ctx.lineTo(X,Y):ctx.moveTo(X,Y)});if(t.state==='run')ctx.lineTo(gx(sim.t),gy(t.dir*t.p));ctx.stroke()}
+  if(t.state==='run'){ctx.fillStyle=c;ctx.beginPath();ctx.arc(gx(sim.t),gy(t.dir*t.p),3.5,0,7);ctx.fill()}
+ }
+ ctx.strokeStyle='#ffbf47';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(gx(sim.t),GT);ctx.lineTo(gx(sim.t),GB);ctx.stroke();
+}
+function frame(now){requestAnimationFrame(frame);if(!sim||!running)return;
+ const dt=Math.min(.1,(now-(frame.l||now))/1000);frame.l=now;
+ if(speed&&!sim.done){acc+=dt*speed;let n=0;while(acc>=.05&&n<80){step(sim,.05);acc-=.05;n++;
+   // clack
+  }
+  let mv=0;for(const t of sim.trains)if(t.state==='run'&&t.v>2)mv++;clackT+=dt*speed;if(mv&&clackT>.35/Math.min(2,speed)){clackT=0;noise(.03,.05+.02*mv,1400)}
+  drain()}
+ $('clock').textContent=fmt(sim.t);$('score').textContent=sim.score;
+ drawTrack();drawTrains(now);drawGraph();
+ if(frame.c++%8===0){updateSel();buildChipsLite()}
+ if(sim.done&&running){running=false;showResult()}}
+frame.c=0;
+function buildChipsLite(){const el=$('chips');const have=[...el.children].map(c=>+c.dataset.id).join();const want=sim.trains.filter(t=>t.state!=='done').map(t=>t.id).join();if(have!==want){buildChips();return}[...el.children].forEach(c=>{const t=sim.trains[+c.dataset.id];c.classList.toggle('need',needsOrder(sim,t));c.classList.toggle('sel',t===sel)})}
+function drain(){for(const m of sim.msgs.splice(0)){const d=document.createElement('div');d.className=m.kind;d.textContent=`${fmt(m.t)}  ${m.text}`;const L=$('log');L.prepend(d);
+  if(m.kind==='bad'){snd.bad();toast(m.text)}else if(m.kind==='good')snd.good();else if(m.kind==='warn'&&/Nothing/.test(m.text)){toast(m.text)}else if(/waiting at/.test(m.text)&&/Express/.test(m.text))snd.horn()}}
+function showResult(){const r=sim.result;snd.end();$('rtitle').textContent=r.stars?['','Line open','Good running','Perfect timetable'][r.stars]:'Timetable collapsed';
+ $('rstars').textContent='★'.repeat(r.stars)+'☆'.repeat(3-r.stars);$('rsub').textContent=`Score ${r.score} of ${r.max} (${Math.round(r.frac*100)}%)`+(r.unfinished?` · ${r.unfinished} trains never reached the end`:'');
+ let h='<tr><th>Train<th>Due<th>Arrived<th>Late<th>Pts</tr>';for(const t of sim.trains)h+=`<tr><td style="color:${TYPES[t.type].lc}">${t.name}<td>${fmt(t.due)}<td>${t.fin!=null?fmt(t.fin):'—'}<td>${t.fin!=null?Math.round(t.late)+'s':'—'}<td>${t.pts}</tr>`;$('rtab').innerHTML=h;
+ if(r.stars>(stars[lvIdx]||0)){stars[lvIdx]=r.stars;try{localStorage.setItem('singleline.stars',JSON.stringify(stars))}catch(e){}}
+ $('rnext').style.display=lvIdx<LEVELS.length-1?'':'none';$('result').classList.remove('hide')}
+buildMenu();requestAnimationFrame(frame);
+// for tests
+window.__sl={start,get sim(){return sim},select,order};
+})();
+</script>
+</body>
+</html>
